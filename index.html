@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101720">
+  <title>スライドパズルを解いて進む</title>
+  <meta name="description" content="2×2、2×3、3×3の盤面を動かし、完成した部分を作っていく。">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23101720'/%3E%3Crect x='9' y='9' width='20' height='20' rx='3' fill='%23dce6ed'/%3E%3Crect x='35' y='9' width='20' height='20' rx='3' fill='%23dce6ed'/%3E%3Crect x='9' y='35' width='20' height='20' rx='3' fill='%23dce6ed'/%3E%3C/svg%3E">
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, -apple-system, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif; background: #101720; color: #edf3f5; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; }
+    .shell { max-width: 1080px; margin: auto; padding: 32px clamp(18px, 4vw, 50px) 80px; }
+    .landing { min-height: 100svh; display: grid; place-items: center; padding: 30px clamp(20px, 5vw, 55px); }
+    .landing-inner { width: min(100%, 620px); }
+    .intro { white-space: pre-line; margin: 0 0 38px; font-size: clamp(17px, 2.1vw, 21px); line-height: 2.05; color: #d4dfe5; }
+    .landing .plain { min-width: 180px; }
+    [hidden] { display: none !important; }
+    .topline { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
+    h1 { font-size: clamp(23px, 3vw, 32px); font-weight: 650; letter-spacing: .02em; margin: 0; }
+    button { font: inherit; cursor: pointer; }
+    .plain { border: 1px solid #50606d; color: #dae5ea; background: #1a2732; border-radius: 8px; padding: 10px 15px; min-height: 44px; }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(235px, .72fr); gap: clamp(18px, 4vw, 46px); align-items: start; }
+    .board-panel { position: relative; overflow: hidden; background: #18232e; border: 1px solid #354452; border-radius: 18px; padding: clamp(16px, 3vw, 28px); }
+    .board-context { margin: 0 0 8px; padding: 0 4px; font-size: 17px; line-height: 1.6; color: #c7e8e9; }
+    .board-instruction { height: 132px; overflow-y: auto; display: block; align-content: center; text-align: center; margin: 0 0 16px; padding: 10px 16px; border-radius: 9px; background: #273947; font-size: 18px; line-height: 1.5; }
+    .board-instruction.warn { background: #4a292b; color: #ffcbcb; }
+    .panel-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 18px; }
+    .panel-heading strong { font-size: 18px; font-weight: 600; }
+    .panel-heading span { color: #a5b5c0; font-size: 14px; }
+    .board { --columns: 2; --rows: 2; display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); gap: 8px; width: min(100%, 400px); margin: auto; background: #0e1822; padding: 8px; border-radius: 13px; aspect-ratio: var(--columns) / var(--rows); }
+    .tile { border: 0; border-radius: 8px; background: #d8e5ec; color: #17232e; font-size: clamp(34px, 8vw, 64px); font-weight: 600; line-height: 1; display: grid; place-items: center; min-width: 0; min-height: 0; touch-action: manipulation; }
+    .tile.movable:hover { cursor: pointer; }
+    .tile-number, .reference-number { display: grid; place-items: center; width: 1.3em; height: 1.3em; border: .045em solid currentColor; border-radius: 50%; font-family: Arial, sans-serif; font-weight: 500; line-height: 1; }
+    .tile-number { font-size: var(--panel-digit-size, 48px); }
+    .reference-number { font-size: 23px; }
+    .reference-blank { width: 1em; height: 1em; border: 1.5px solid currentColor; border-radius: 3px; font-size: 23px; }
+    .tile:focus-visible, button:focus-visible { outline: 3px solid #f9c976; outline-offset: 3px; }
+    .tile.source-glow { box-shadow: inset 0 0 0 4px #ecffff, 0 0 22px 8px #9bdee0; animation: source-pulse 1.4s ease-in-out infinite; }
+    @keyframes source-pulse { 50% { box-shadow: inset 0 0 0 5px #fff, 0 0 36px 12px #b5fbfc; } }
+    .tile.warn { background: #d9555a; color: #fff; box-shadow: inset 0 0 0 3px #ffb2b5; }
+    .tile.warn.source-glow { box-shadow: inset 0 0 0 4px #ffe8e9, 0 0 27px 10px #ff6c77; animation: warning-pulse 1.4s ease-in-out infinite; }
+    @keyframes warning-pulse { 50% { box-shadow: inset 0 0 0 5px #fff, 0 0 38px 14px #ff6c77; } }
+    .tile.empty { background: #20303d; cursor: default; }
+    .tile.settled { box-shadow: inset 0 0 0 3px #78c9bd; }
+    .tile.remaining { box-shadow: inset 0 0 0 3px #9bdee0; }
+    .tile.empty.remaining { box-shadow: inset 0 0 0 3px #9bdee0; }
+    .tile:disabled { cursor: default; }
+    .board { position: relative; }
+    .board.moving .tile { pointer-events: none; }
+    .tile.sliding { position: absolute; z-index: 2; margin: 0; box-shadow: 0 12px 22px #0007; pointer-events: none; }
+    .tile.source-hidden { visibility: hidden; }
+    .target-frame { position: absolute; z-index: 4; border: 6px solid #ffe38a; border-radius: 9px; box-shadow: 0 0 0 5px #ffc55bcc, 0 0 32px 13px #ffce64; pointer-events: none; animation: target-pulse 1.4s ease-in-out infinite; }
+    @keyframes target-pulse { 50% { box-shadow: 0 0 0 9px #ffd472dd, 0 0 48px 18px #ffd472; } }
+    .under-board { display: flex; justify-content: space-between; gap: 10px; align-items: center; margin-top: 22px; }
+    .status { height: 72px; overflow-y: auto; margin: 0; font-size: 15px; color: #b7c6cd; line-height: 1.6; }
+    .arrangement { float: right; display: grid; grid-template-columns: repeat(3, 18px); grid-auto-rows: 18px; gap: 2px; margin-left: 8px; margin-bottom: 2px; padding: 3px; background: #253642; border-radius: 5px; }
+    .arrangement span { display: grid; place-items: center; background: #455866; border-radius: 2px; color: #f0f6f8; font-size: 15px; line-height: 1; }
+    .board-context { height: 3.2em; overflow-y: auto; }
+    .reference-grid { position: relative; }
+    .goal-region { position: absolute; z-index: 3; border: 3px solid #f46b72; border-radius: 7px; pointer-events: none; }
+    .reference { padding: 6px 0; }
+    .reference-title { margin: 0 0 15px; color: #bac8cf; font-size: 15px; }
+    .reference-grid { display: grid; grid-template-columns: repeat(var(--columns), 44px); grid-auto-rows: 44px; gap: 5px; width: max-content; background: #22303b; padding: 5px; border-radius: 8px; }
+    .reference-grid span { display: grid; place-items: center; color: #e2ebee; background: #465663; border-radius: 4px; font-size: 24px; }
+    .reference-grid span:last-of-type { background: #17232d; }
+    .reference-grid span.focus { background: #b4f4f5; color: #10262c; box-shadow: 0 0 0 4px #eaffff, 0 0 30px 10px #9bdee0; animation: focus-glow 1.4s ease-in-out infinite; }
+    @keyframes focus-glow { 50% { transform: scale(1.09); box-shadow: 0 0 0 6px #f3ffff, 0 0 44px 15px #a9eef0; } }
+    .celebration { position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }
+    .celebration .cracker { position: absolute; top: 36%; font-size: 46px; animation: cracker-pop 1.6s ease-out both; }
+    .celebration .cracker.left { left: 5%; } .celebration .cracker.right { right: 5%; transform: scaleX(-1); }
+    .celebration .confetti { position: absolute; top: 33%; left: var(--x); width: 10px; height: 17px; border-radius: 2px; background: var(--color); animation: confetti-fall 1.7s var(--delay) ease-out both; }
+    @keyframes cracker-pop { 0% { opacity: 0; scale: .25; } 24% { opacity: 1; scale: 1.2; } 100% { opacity: 0; scale: 1; } }
+    @keyframes confetti-fall { 0% { opacity: 0; transform: translateY(0) rotate(0); } 15% { opacity: 1; } 100% { opacity: 0; transform: translateY(240px) rotate(var(--rotation)); } }
+    @media (prefers-reduced-motion: reduce) { .celebration .confetti { display: none; } .celebration .cracker { animation: none; opacity: 1; } .reference-grid span.focus, .tile.source-glow, .target-frame { animation: none; } }
+    .side-note { border-top: 1px solid #465764; margin-top: 28px; padding-top: 23px; font-size: 16px; line-height: 1.75; }
+    .side-note:empty { display: none; }
+    .side-note p { margin: 0 0 13px; }
+    .caution { color: #f7ce8c; }
+    .mini { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin: 15px 0 19px; }
+    .mini-grid { display: grid; grid-template-columns: repeat(3, 30px); gap: 3px; background: #263440; padding: 4px; border-radius: 5px; }
+    .mini-grid span { height: 30px; display: grid; place-items: center; background: #52616b; border-radius: 3px; font-size: 17px; }
+    .mini-grid .blank { background: #16212b; }
+    .mini-arrow { color: #a6bac2; }
+    .demo-controls { margin-top: 21px; display: flex; gap: 9px; flex-wrap: wrap; }
+    .plain.primary { background: #9bdee0; color: #10232a; border-color: #9bdee0; }
+    .plain:disabled { opacity: .5; cursor: default; }
+    .action-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 20px; }
+    .step-count { font-size: 14px; color: #a5b5c0; margin: 12px 0 0; }
+    @media (max-width: 700px) {
+      .shell { padding: 8px 12px max(8px, env(safe-area-inset-bottom)); }
+      .topline { margin-bottom: 6px; }
+      h1 { font-size: 18px; line-height: 1.4; }
+      .intro { margin-bottom: 28px; }
+      .workspace { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+      .reference { grid-row: 1; display: flex; align-items: center; justify-content: center; gap: 16px; padding: 4px 0; }
+      .reference-title { margin: 0; font-size: 14px; }
+      .reference-grid { grid-template-columns: repeat(var(--columns), 24px); grid-auto-rows: 24px; gap: 4px; padding: 4px; }
+      .reference-grid span { min-width: 0; min-height: 0; line-height: 1; }
+      .reference-number, .reference-blank { font-size: 14px; }
+      .board-panel { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; padding: 10px; border-radius: 14px; }
+      .panel-heading, .board-context, .board-instruction, .board, .status { grid-column: 1 / -1; }
+      .panel-heading { grid-row: 1; margin-bottom: 4px; }
+      .panel-heading strong { font-size: 15px; }
+      .board-context { grid-row: 2; font-size: 16px; line-height: 1.4; margin-bottom: 4px; }
+      .board-instruction { grid-row: 3; height: 112px; margin-bottom: 8px; padding: 6px 8px; font-size: 16px; line-height: 1.45; }
+      .board { grid-row: 4; width: min(100%, var(--mobile-board-width, 280px)); gap: 6px; padding: 6px; }
+      .tile { font-size: clamp(30px, 8vw, 48px); }
+      .under-board { display: contents; }
+      .status { grid-row: 5; height: 60px; margin-top: 8px; font-size: 14px; line-height: 1.4; }
+      .action-row { grid-column: 1; grid-row: 6; margin-top: 8px; gap: 6px; }
+      .action-row:empty { display: none; }
+      #reset { grid-column: 2; grid-row: 6; align-self: end; margin-top: 8px; white-space: nowrap; }
+      .plain { padding: 8px 10px; font-size: 14px; }
+      .side-note { margin-top: 0; }
+    }
+  </style>
+</head>
+<body>
+  <section id="landing" class="landing"><div class="landing-inner">
+    <p class="intro">ゲームには、ときどきスライドパズルが出てきます。
+
+そして、それを解かないと先に進めないことがあります。
+
+これは、その理不尽を回避するためのサイトです。</p><button id="start" class="plain primary">はじめる</button>
+  </div></section>
+  <main id="game" class="shell" hidden>
+    <div class="topline"><h1>スライドパズルを解いて進む</h1></div>
+    <div class="workspace">
+      <section class="board-panel" aria-label="操作する盤面">
+        <div class="panel-heading"><strong id="board-title">現在の盤面</strong><span id="stage-label">2×2</span></div>
+        <p id="context" class="board-context" hidden>まずは左列の①④をそろえましょう。</p>
+        <p id="instruction" class="board-instruction" aria-live="polite">パネルを動かして、完成形にそろえてみましょう。</p>
+        <div id="board" class="board" aria-label="数字を押して空白に動かす"></div>
+        <div class="under-board"><p id="status" class="status" aria-live="polite">空白の隣のパネルをタップしてみてください。</p><button class="plain" id="reset">最初から</button></div>
+        <div id="actions" class="action-row"></div>
+        <div id="celebration" class="celebration" aria-hidden="true"></div>
+      </section>
+      <aside class="reference"><p class="reference-title">完成形</p><div id="reference" class="reference-grid" aria-label="完成形"></div><div id="note" class="side-note"></div></aside>
+    </div>
+  </main>
+  <script src="app.js"></script>
+
+</body>
+</html>
