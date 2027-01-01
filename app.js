@@ -9,12 +9,12 @@ const topDone = state => state[0] === 1 && state[1] === 2 && state[2] === 3;
 
 const widePhases = [
   { goal:s=>s[3]===1, locked:[], context:'まず左列の①④を作ります。', instruction:'まず①を左下へ。', status:'①を左上へは入れません。' },
-  { goal:s=>s[3]===1&&s[4]===4, locked:[3], context:'まず左列の①④を作ります。', instruction:'④を①の右へ。', status:'①は左下に残します。' },
+  { goal:s=>s[3]===1&&s[4]===4, locked:[3], context:'まず左列の①④を作ります。', instruction:'④を①の右へ。', unlitTile:4, status:'①は左下に残します。' },
   { goal:s=>s[3]===1&&s[4]===4&&s[5]===0, locked:[3,4], context:'横につないだ形を使います。', instruction:'①④がつながりました。右下を空白にします。', status:'①④は動かしません。', demoTo:7 },
   { goal:s=>s[3]===1&&s[4]===4&&s[2]===0, locked:[3,4], context:'横につないだ形を使います。', instruction:'空白を右上へ。', status:'①④は横につないだままです。', demoTo:7 },
   { goal:s=>s[3]===1&&s[4]===4&&s[0]===0, locked:[3,4], context:'横につないだ形を使います。', instruction:'空白を左上まで回り込ませます。', status:'間のパネルを順に動かします。', demoTo:7 },
-  { goal:s=>s[0]===1&&s[3]===0&&s[4]===4, locked:[4], context:'横につないだ形を使います。', instruction:'①を上へ。', status:'④はそのままです。', demoTo:7 },
-  { goal:s=>s[0]===1&&s[3]===4, locked:[0], context:'左列に入れます。', instruction:'④を左へ。', status:'これで左列ができます。', demoTo:7 },
+  { goal:s=>s[0]===1&&s[3]===0&&s[4]===4, locked:[4], context:'横につないだ形を使います。', instruction:'①を上へ。', unlitTile:1, status:'④はそのままです。', demoTo:7 },
+  { goal:s=>s[0]===1&&s[3]===4, locked:[0], context:'左列に入れます。', instruction:'④を左へ。', unlitTile:4, status:'これで左列ができます。', demoTo:7 },
   { goal:exact(goals.wide), locked:[0,3], context:'左列は完成した部分です。', instruction:'残りは2×2です。', status:'左列は動かさず、右側だけを回します。' }
 ];
 
@@ -83,6 +83,7 @@ function updatePhase() {
     else if (phase>=15&&!nineLeft) phase=9;
     else if (phase>=phases.length&&!same(board,goals.nine)) phase=15;
   }
+  if (same(board,goals[mode])) phase=phases.length;
   while (phase<phases.length&&phases[phase].goal(board)) phase++;
 }
 
@@ -96,7 +97,8 @@ function render() {
   const cols=mode==='small'?2:3, rows=mode==='nine'?3:2, blank=board.indexOf(0);
   const phases=phasesForMode(), spec=phases[phase], route=currentRoute();
   const remainingTwoByTwo=(mode==='wide'&&phase===7)||(mode==='nine'&&phase===15);
-  const nextIndex=remainingTwoByTwo?-1:(route.moves[0]??-1);
+  const unlit=!playing&&spec?.unlitTile&&route.moves.length===1&&board[route.moves[0]]===spec.unlitTile;
+  const nextIndex=remainingTwoByTwo||unlit?-1:(route.moves[0]??-1);
   const wideLeft=mode==='wide'&&board[0]===1&&board[3]===4;
   const nineTop=mode==='nine'&&topDone(board), nineLeft=nineTop&&board[3]===4&&board[6]===7;
   el('stage-label').textContent=mode==='small'?'2×2':mode==='wide'?'2×3':'3×3';
